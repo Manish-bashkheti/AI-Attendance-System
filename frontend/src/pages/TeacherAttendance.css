@@ -140,3 +140,10 @@
   .ta-finish-area button, .ta-save-area button { width: 100%; }
   .ta-preview-card > div { padding-left: 14px !important; padding-right: 14px !important; }
 }
+
+/* Corporate light theme */
+.ta-sidebar { background:#fff !important; color:#26354e !important; border-right:1px solid #e5eaf2 !important; box-shadow:6px 0 26px rgba(24,42,74,.045) !important; }
+.ta-sidebar [style*="cursor: pointer"]:hover { background:#eef3fa !important; color:#20314c !important; }
+.ta-main,.ta-page { background:#f5f7fb !important; color:#1d2e49 !important; }
+.ta-class-card { background:linear-gradient(115deg,#fff 0%,#f3f6fb 100%) !important; }
+.ta-camera-container { border-color:#d9e1ec !important; background:#101827; }

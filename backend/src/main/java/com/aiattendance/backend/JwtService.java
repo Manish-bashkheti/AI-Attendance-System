@@ -5,6 +5,7 @@ import java.util.Date;
 
 import javax.crypto.SecretKey;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import io.jsonwebtoken.Jwts;
@@ -13,19 +14,24 @@ import io.jsonwebtoken.security.Keys;
 @Service
 public class JwtService {
 
-    private static final String SECRET_KEY =
-            "AIAttendanceSystemSecretKeyForJWTAuthentication2026";
+    private final SecretKey key;
+    private final long expirationTime;
 
-    private final SecretKey key =
-            Keys.hmacShaKeyFor(
-                    SECRET_KEY.getBytes(StandardCharsets.UTF_8)
-            );
+    public JwtService(
+            @Value("${app.jwt.secret}") String secret,
+            @Value("${app.jwt.expiration-ms:36000000}") long expirationTime) {
 
-    private static final long EXPIRATION_TIME =
-            1000 * 60 * 60 * 10;
+        byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (secretBytes.length < 32) {
+            throw new IllegalArgumentException(
+                    "JWT_SECRET must contain at least 32 UTF-8 bytes.");
+        }
+
+        this.key = Keys.hmacShaKeyFor(secretBytes);
+        this.expirationTime = expirationTime;
+    }
 
     public String generateToken(User user) {
-
         return Jwts.builder()
                 .subject(user.getEmail())
                 .claim("role", user.getRole())
@@ -33,18 +39,12 @@ public class JwtService {
                 .claim("studentId", user.getStudentId())
                 .claim("teacherId", user.getTeacherId())
                 .issuedAt(new Date())
-                .expiration(
-                        new Date(
-                                System.currentTimeMillis()
-                                        + EXPIRATION_TIME
-                        )
-                )
+                .expiration(new Date(System.currentTimeMillis() + expirationTime))
                 .signWith(key)
                 .compact();
     }
 
     public String extractEmail(String token) {
-
         return Jwts.parser()
                 .verifyWith(key)
                 .build()

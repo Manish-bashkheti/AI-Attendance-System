@@ -22,6 +22,7 @@ import TeacherDashboard from "./pages/TeacherDashboard";
 import TeacherProfile from "./pages/TeacherProfile";
 import TeacherTimetable from "./pages/TeacherTimetable";
 import TeacherAttendance from "./pages/TeacherAttendance";
+import TeacherAttendanceHistory from "./pages/TeacherAttendanceHistory";
 
 // ==================== STUDENT ====================
 import StudentDashboard from "./pages/StudentDashboard";
@@ -176,6 +177,16 @@ function App() {
           element={
             <ProtectedRoute allowedRole="TEACHER">
               <TeacherAttendance />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Teacher Attendance History */}
+        <Route
+          path="/teacher/attendance-history"
+          element={
+            <ProtectedRoute allowedRole="TEACHER">
+              <TeacherAttendanceHistory />
             </ProtectedRoute>
           }
         />

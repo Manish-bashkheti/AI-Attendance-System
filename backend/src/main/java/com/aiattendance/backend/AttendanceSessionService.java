@@ -51,6 +51,15 @@ public class AttendanceSessionService {
 
         Timetable timetable = currentTimetables.get(0);
 
+        // Close stale sessions so the AI server cannot pick an older session ID.
+        List<AttendanceSession> previousActiveSessions =
+                attendanceSessionRepository.findByStatus("STARTED");
+        for (AttendanceSession previousSession : previousActiveSessions) {
+            previousSession.setStatus("FINISHED");
+            previousSession.setEndTime(LocalTime.now());
+            attendanceSessionRepository.save(previousSession);
+        }
+
         AttendanceSession session = new AttendanceSession();
 
         session.setClassId(timetable.getClassId());
@@ -65,16 +74,10 @@ public class AttendanceSessionService {
     }
 
     public AttendanceSession getActiveSession() {
-
-        List<AttendanceSession> activeSessions =
-                attendanceSessionRepository.findByStatus("STARTED");
-
-        if (activeSessions.isEmpty()) {
-            throw new RuntimeException(
-                    "No active attendance session found.");
-        }
-
-        return activeSessions.get(0);
+        return attendanceSessionRepository
+                .findFirstByStatusOrderBySessionIdDesc("STARTED")
+                .orElseThrow(() ->
+                        new RuntimeException("No active attendance session found."));
     }
 
     public AttendanceSession finishSession(Integer sessionId) {

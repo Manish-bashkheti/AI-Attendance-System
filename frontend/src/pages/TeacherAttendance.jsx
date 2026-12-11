@@ -165,6 +165,8 @@ function TeacherAttendance() {
       }
 
       const studentList = await response.json();
+      console.log("ENROLLED STUDENTS:", studentList);
+      console.log("STUDENT COUNT:", studentList.length);
 
       setStudents(studentList);
 
@@ -190,7 +192,7 @@ function TeacherAttendance() {
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/attendance`);
+      const response = await fetch(`${API_BASE_URL}/attendance/session/${sessionId}`);
 
       if (!response.ok) {
         throw new Error("Failed to load attendance.");
@@ -201,9 +203,9 @@ function TeacherAttendance() {
       const currentAttendance = {};
 
       data.forEach((record) => {
-        if (String(record.sessionId) === String(sessionId)) {
-          currentAttendance[record.studentId] = record.status;
-        }
+        currentAttendance[String(record.studentId)] = String(
+          record.status || "ABSENT",
+        ).trim().toUpperCase();
       });
 
       setAttendance((previous) => ({
@@ -263,6 +265,8 @@ function TeacherAttendance() {
       }
 
       const data = await response.json();
+      console.log("ACTIVE SESSION:", data);
+      console.log("SESSION CLASS ID:", data.classId);
 
       setSession(data);
 
@@ -278,7 +282,6 @@ function TeacherAttendance() {
       setStarting(false);
     }
   };
- 
 
   const markStudent = (studentId, status) => {
     setAttendance((previous) => ({
@@ -366,19 +369,25 @@ function TeacherAttendance() {
       /*
        * Reload attendance records for this session.
        */
-      const attendanceResponse = await fetch(`${API_BASE_URL}/attendance`);
+      const attendanceResponse = await fetch(`${API_BASE_URL}/attendance/session/${session.sessionId}`);
 
       if (attendanceResponse.ok) {
-        const allRecords = await attendanceResponse.json();
-
-        const sessionRecords = allRecords.filter(
-          (record) => record.sessionId === finishedSession.sessionId,
-        );
+        const sessionRecords = await attendanceResponse.json();
 
         const finalAttendance = {};
 
         sessionRecords.forEach((record) => {
-          finalAttendance[record.studentId] = record.status;
+          finalAttendance[String(record.studentId)] = String(
+            record.status || "ABSENT",
+          ).trim().toUpperCase();
+        });
+
+        // Keep the roster visible and use database status whenever available.
+        students.forEach((student) => {
+          const studentId = String(student.studentId);
+          if (!finalAttendance[studentId]) {
+            finalAttendance[studentId] = "ABSENT";
+          }
         });
 
         setAttendance(finalAttendance);
@@ -702,40 +711,37 @@ function TeacherAttendance() {
           </section>
         )}
 
-       
+        {/* ================= ATTENDANCE ================= */}
 
-     {/* ================= ATTENDANCE ================= */}
+        {session && !showPreview && (
+          <section className="ta-attendance-card" style={styles.attendanceCard}>
+            <div style={styles.attendanceHeader}>
+              <div
+                className="ta-camera-container"
+                style={styles.cameraContainer}
+              >
+                <img
+                  src="http://localhost:5001/video_feed"
+                  alt="AI Processed Camera"
+                  style={styles.cameraVideo}
+                />
 
-{session && !showPreview && (
-  <section className="ta-attendance-card" style={styles.attendanceCard}>
-    <div style={styles.attendanceHeader}>
-      <div className="ta-camera-container" style={styles.cameraContainer}>
-        <img
-          src="http://localhost:5001/video_feed"
-          alt="AI Processed Camera"
-          style={styles.cameraVideo}
-        />
+                <div style={styles.cameraStatus}>● AI CAMERA LIVE</div>
+              </div>
 
-        <div style={styles.cameraStatus}>
-          ● AI CAMERA LIVE
-        </div>
-      </div>
+              <div>
+                <h2 style={styles.sectionTitle}>Student Attendance</h2>
 
-      <div>
-        <h2 style={styles.sectionTitle}>
-          Student Attendance
-        </h2>
+                <p style={styles.sectionSubtitle}>
+                  AI recognition is active. You can also mark students manually.
+                </p>
+              </div>
 
-        <p style={styles.sectionSubtitle}>
-          AI recognition is active. You can also mark students manually.
-        </p>
-      </div>
-
-      <div style={styles.liveIndicator}>
-        <span style={styles.liveDot}></span>
-        LIVE SESSION
-      </div>
-    </div>
+              <div style={styles.liveIndicator}>
+                <span style={styles.liveDot}></span>
+                LIVE SESSION
+              </div>
+            </div>
 
             {/* STATS */}
 
@@ -780,7 +786,10 @@ function TeacherAttendance() {
                 No students are enrolled in this class.
               </div>
             ) : (
-              <div className="ta-table-wrapper" style={styles.studentTableWrapper}>
+              <div
+                className="ta-table-wrapper"
+                style={styles.studentTableWrapper}
+              >
                 <table style={styles.studentTable}>
                   <thead>
                     <tr>
@@ -934,7 +943,10 @@ function TeacherAttendance() {
 
             {/* PREVIEW TABLE */}
 
-            <div className="ta-table-wrapper" style={styles.studentTableWrapper}>
+            <div
+              className="ta-table-wrapper"
+              style={styles.studentTableWrapper}
+            >
               <table style={styles.studentTable}>
                 <thead>
                   <tr>
@@ -986,7 +998,8 @@ function TeacherAttendance() {
 
                 <p style={styles.finishText}>
                   Attendance records have already been stored by the active
-                  attendance session. Use Save Attendance to verify the saved records.
+                  attendance session. Use Save Attendance to verify the saved
+                  records.
                 </p>
               </div>
 
@@ -997,26 +1010,27 @@ function TeacherAttendance() {
                     setError("");
                     setMessage("Verifying attendance records...");
 
-                    const response = await fetch(
-                      `${API_BASE_URL}/attendance`,
-                    );
+                    const response = await fetch(`${API_BASE_URL}/attendance/session/${session.sessionId}`);
 
                     if (!response.ok) {
                       throw new Error("Failed to verify attendance records.");
                     }
 
-                    const data = await response.json();
-
-                    const sessionRecords = data.filter(
-                      (record) =>
-                        String(record.sessionId) ===
-                        String(session.sessionId),
-                    );
+                    const sessionRecords = await response.json();
 
                     const finalAttendance = {};
 
                     sessionRecords.forEach((record) => {
-                      finalAttendance[record.studentId] = record.status;
+                      finalAttendance[String(record.studentId)] = String(
+                        record.status || "ABSENT",
+                      ).trim().toUpperCase();
+                    });
+
+                    students.forEach((student) => {
+                      const studentId = String(student.studentId);
+                      if (!finalAttendance[studentId]) {
+                        finalAttendance[studentId] = "ABSENT";
+                      }
                     });
 
                     setAttendance(finalAttendance);
@@ -1025,14 +1039,10 @@ function TeacherAttendance() {
                       `Attendance saved successfully. ${sessionRecords.length} records found for session #${session.sessionId}.`,
                     );
                   } catch (err) {
-                    console.error(
-                      "Failed to verify saved attendance:",
-                      err,
-                    );
+                    console.error("Failed to verify saved attendance:", err);
 
                     setError(
-                      err.message ||
-                        "Unable to verify saved attendance.",
+                      err.message || "Unable to verify saved attendance.",
                     );
                   }
                 }}

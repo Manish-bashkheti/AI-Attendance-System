@@ -4,6 +4,12 @@ import axios from "axios";
 
 function StudentManagement() {
 
+    const getAuthConfig = () => ({
+        headers: {
+            Authorization: `Bearer ${localStorage.getItem("token") || ""}`
+        }
+    });
+
     const [students, setStudents] = useState([]);
 
     const [formData, setFormData] = useState({
@@ -58,7 +64,8 @@ function StudentManagement() {
     const fetchStudents = async () => {
         try {
             const response = await axios.get(
-                "http://localhost:8080/students"
+                "http://localhost:8080/students",
+                getAuthConfig()
             );
 
             setStudents(response.data);
@@ -232,19 +239,14 @@ function StudentManagement() {
             section: formData.section.trim()
         };
 
-        // DEBUG
-        console.log(
-            "DATA BEING SENT TO BACKEND:",
-            data
-        );
-
         try {
 
             if (editingId) {
 
                 await axios.put(
                     `http://localhost:8080/students/${editingId}`,
-                    data
+                    data,
+                    getAuthConfig()
                 );
 
                 setSuccess(
@@ -255,7 +257,8 @@ function StudentManagement() {
 
                 await axios.post(
                     "http://localhost:8080/students",
-                    data
+                    data,
+                    getAuthConfig()
                 );
 
                 setSuccess(
@@ -348,7 +351,7 @@ function StudentManagement() {
 
         const confirmed =
             window.confirm(
-                "Are you sure you want to delete this student?"
+                "Permanently delete this student? This will also remove their login account, attendance history, registered face photos and AI face embeddings. This action cannot be undone."
             );
 
         if (!confirmed) {
@@ -358,11 +361,12 @@ function StudentManagement() {
         try {
 
             await axios.delete(
-                `http://localhost:8080/students/${studentId}`
+                `http://localhost:8080/students/${studentId}`,
+                getAuthConfig()
             );
 
             setSuccess(
-                "Student deleted successfully."
+                "Student and all related face/attendance data deleted successfully."
             );
 
             fetchStudents();
@@ -375,7 +379,7 @@ function StudentManagement() {
             );
 
             setError(
-                "Failed to delete student."
+                error.response?.data?.message || "Failed to delete student and related data."
             );
         }
     };

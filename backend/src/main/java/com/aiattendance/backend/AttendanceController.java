@@ -34,6 +34,19 @@ public class AttendanceController {
     public List<AttendanceResponse> getAllAttendance() {
         return attendanceService.getAllAttendance();
     }
+
+    // Return only records belonging to the requested attendance session.
+    // The Teacher Portal uses this endpoint for live status and final preview.
+    @GetMapping("/session/{sessionId}")
+    public List<AttendanceResponse> getAttendanceBySession(
+            @PathVariable Integer sessionId) {
+        return attendanceService.getAttendanceBySession(sessionId);
+    }
+    @GetMapping("/teacher/{teacherId}")
+    public List<AttendanceResponse> getTeacherAttendance(@PathVariable Integer teacherId) {
+        return attendanceService.getTeacherAttendance(teacherId);
+    }
+
     @GetMapping("/percentage/{studentId}")
 public double getAttendancePercentage(@PathVariable Integer studentId) {
     return attendanceService.getAttendancePercentage(studentId);

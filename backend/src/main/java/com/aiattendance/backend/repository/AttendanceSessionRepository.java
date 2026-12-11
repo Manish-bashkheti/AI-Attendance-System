@@ -13,4 +13,7 @@ public interface AttendanceSessionRepository
             String status);
 
     List<AttendanceSession> findByStatus(String status);
+    java.util.Optional<AttendanceSession> findFirstByStatusOrderBySessionIdDesc(String status);
+
+    List<AttendanceSession> findByTeacherId(Integer teacherId);
 }

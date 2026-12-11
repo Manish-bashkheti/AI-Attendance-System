@@ -1,5 +1,7 @@
+
 package com.aiattendance.backend;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -21,6 +23,9 @@ public class Student {
     private String branch;
     private Integer semester;
     private String section;
+
+    @Column(name = "face_registered", nullable = false)
+    private boolean faceRegistered = false;
 
     public Student() {
     }
@@ -95,5 +100,13 @@ public class Student {
 
     public void setSection(String section) {
         this.section = section;
+    }
+
+    public boolean isFaceRegistered() {
+        return faceRegistered;
+    }
+
+    public void setFaceRegistered(boolean faceRegistered) {
+        this.faceRegistered = faceRegistered;
     }
 }

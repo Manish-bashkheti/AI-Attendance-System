@@ -56,33 +56,47 @@ boolean alreadyMarked =
     }
 
     public List<AttendanceResponse> getAllAttendance() {
-
-        List<Attendance> attendanceList = attendanceRepository.findAll();
-
-        return attendanceList.stream()
-                .map(attendance -> {
-
-                    Student student = studentRepository
-                            .findById(attendance.getStudentId())
-                            .orElse(null);
-
-                    String studentName = student != null
-                            ? student.getName()
-                            : "Unknown";
-
-                   return new AttendanceResponse(
-        attendance.getAttendanceId(),
-        attendance.getStudentId(),
-        studentName,
-        attendance.getClassId(),
-        attendance.getSubjectId(),
-        attendance.getAttendanceDate(),
-        attendance.getStatus(),
-        attendance.getMarkedTime(),
-        attendance.getSessionId()
-);
-                })
+        return attendanceRepository.findAll().stream()
+                .map(this::toAttendanceResponse)
                 .toList();
+    }
+
+    public List<AttendanceResponse> getAttendanceBySession(Integer sessionId) {
+        return attendanceRepository.findAll().stream()
+                .filter(attendance -> sessionId.equals(attendance.getSessionId()))
+                .map(this::toAttendanceResponse)
+                .toList();
+    }
+   public List<AttendanceResponse> getTeacherAttendance(Integer teacherId) {
+    return attendanceRepository.findAll().stream()
+            .filter(attendance -> attendance.getSessionId() != null)
+            .filter(attendance ->
+                    attendanceSessionRepository
+                            .findById(attendance.getSessionId())
+                            .map(session ->
+                                    teacherId.equals(session.getTeacherId()))
+                            .orElse(false))
+            .map(this::toAttendanceResponse)
+            .toList();
+}
+
+    private AttendanceResponse toAttendanceResponse(Attendance attendance) {
+        Student student = studentRepository
+                .findById(attendance.getStudentId())
+                .orElse(null);
+
+        String studentName = student != null ? student.getName() : "Unknown";
+
+        return new AttendanceResponse(
+                attendance.getAttendanceId(),
+                attendance.getStudentId(),
+                studentName,
+                attendance.getClassId(),
+                attendance.getSubjectId(),
+                attendance.getAttendanceDate(),
+                attendance.getStatus(),
+                attendance.getMarkedTime(),
+                attendance.getSessionId());
     }
 
     public double getAttendancePercentage(Integer studentId) {

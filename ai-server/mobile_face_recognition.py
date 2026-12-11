@@ -6,6 +6,11 @@ import urllib.request
 import numpy as np
 import threading
 import signal
+import base64
+import json
+import re
+import shutil
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime
 
@@ -33,7 +38,7 @@ BACKEND_URL = "http://localhost:8080/attendance"
 
 # Mobile camera snapshot endpoint.
 # Priority: CAMERA_URL environment variable -> camera_url.txt -> previous default.
-DEFAULT_CAMERA_URL = "http://192.168.31.167:8080/shot.jpg"
+DEFAULT_CAMERA_URL = "http://192.168.31.221:8080/shot.jpg"
 CAMERA_URL_FILE = os.path.join(BASE_DIR, "camera_url.txt")
 CAMERA_URL = os.environ.get("CAMERA_URL", "").strip()
 if not CAMERA_URL and os.path.isfile(CAMERA_URL_FILE):
@@ -46,8 +51,102 @@ registered_students = {}
 present_students = set()
 
 
+def register_student_face(payload):
+    """Validate and store five face samples, then update the live recognition map."""
+    student_id = str(payload.get("studentId", "")).strip()
+    student_name = str(payload.get("studentName", "")).strip()
+    images = payload.get("images")
+
+    if not student_id.isdigit() or not student_name:
+        return {"message": "Valid student ID and name are required."}, 400
+    if not isinstance(images, list) or len(images) != 5:
+        return {"message": "Exactly 5 face photos are required."}, 400
+
+    safe_name = re.sub(r"[^A-Za-z0-9-]+", "_", student_name).strip("_")
+    if not safe_name:
+        return {"message": "Student name is not valid for face registration."}, 400
+
+    target_folder_name = f"{student_id}_{safe_name}"
+    target_folder = os.path.join(STUDENTS_FOLDER, target_folder_name)
+
+    # Ensure the data directory exists before checking for prior registration.
+    os.makedirs(STUDENTS_FOLDER, exist_ok=True)
+
+    # A student can enroll only once through the self-service screen.
+    # Re-enrollment should be handled by an authorized admin workflow.
+    if os.path.exists(target_folder) or any(
+        folder.startswith(f"{student_id}_")
+        for folder in os.listdir(STUDENTS_FOLDER)
+    ):
+        return {"message": "Your face is already registered. Please contact the administrator if you need to update it."}, 409
+
+    # Use local model instances so enrollment does not interfere with the
+    # detector/recognizer currently processing the live attendance camera.
+    enrollment_detector = cv2.FaceDetectorYN.create(YUNET_MODEL, "", (320, 320))
+    enrollment_recognizer = cv2.FaceRecognizerSF.create(SFACE_MODEL, "")
+    embeddings = []
+    decoded_images = []
+
+    for index, encoded_image in enumerate(images, start=1):
+        if not isinstance(encoded_image, str):
+            return {"message": f"Photo {index} is invalid."}, 400
+
+        try:
+            raw_bytes = base64.b64decode(encoded_image, validate=True)
+        except Exception:
+            return {"message": f"Photo {index} is not valid base64 image data."}, 400
+
+        if len(raw_bytes) > 4 * 1024 * 1024:
+            return {"message": f"Photo {index} is too large. Please capture again."}, 400
+
+        image_array = np.frombuffer(raw_bytes, dtype=np.uint8)
+        image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+        if image is None:
+            return {"message": f"Photo {index} could not be read."}, 400
+
+        height, width = image.shape[:2]
+        enrollment_detector.setInputSize((width, height))
+        _, faces = enrollment_detector.detect(image)
+
+        if faces is None or len(faces) == 0:
+            return {"message": f"No face detected in photo {index}. Improve lighting and capture again."}, 422
+        if len(faces) > 1:
+            return {"message": f"More than one face detected in photo {index}. Only the student should be in frame."}, 422
+
+        aligned_face = enrollment_recognizer.alignCrop(image, faces[0])
+        embedding = enrollment_recognizer.feature(aligned_face)
+        embeddings.append(embedding)
+        decoded_images.append(image)
+
+    temporary_folder = tempfile.mkdtemp(prefix=f".{student_id}_", dir=STUDENTS_FOLDER)
+
+    try:
+        for index, image in enumerate(decoded_images, start=1):
+            image_path = os.path.join(temporary_folder, f"face_{index}.jpg")
+            if not cv2.imwrite(image_path, image):
+                raise RuntimeError(f"Could not save face sample {index}.")
+
+        os.rename(temporary_folder, target_folder)
+    except Exception:
+        shutil.rmtree(temporary_folder, ignore_errors=True)
+        raise
+
+    # Make the student available to the running recognition loop immediately.
+    registered_students[student_id] = {
+        "name": student_name,
+        "embeddings": embeddings
+    }
+
+    print(f"New face registration completed: {student_name} ({student_id}) with {len(embeddings)} samples")
+    return {
+        "message": "Face registered successfully. You can now be recognized by the AI attendance system.",
+        "studentId": int(student_id),
+        "samplesSaved": len(embeddings)
+    }, 201
+
+
 # Browser video stream: serves the processed OpenCV frame as MJPEG.
-STREAM_HOST = "0.0.0.0"
+STREAM_HOST = "127.0.0.1"
 STREAM_PORT = 5001
 latest_jpeg = None
 frame_lock = threading.Lock()
@@ -57,6 +156,16 @@ stream_server = None
 
 class VideoStreamHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/health":
+            self._send_json(200, {
+                "status": "UP",
+                "service": "face-recognition",
+                "registeredStudents": len(registered_students),
+                "attendanceActive": attendance_started,
+                "activeSessionId": current_session_id
+            })
+            return
+
         if self.path != "/video_feed":
             self.send_error(404, "Not Found")
             return
@@ -87,6 +196,66 @@ class VideoStreamHandler(BaseHTTPRequestHandler):
                 time.sleep(0.03)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
+
+    def do_DELETE(self):
+        prefix = "/delete-student/"
+        if not self.path.startswith(prefix):
+            self.send_error(404, "Not Found")
+            return
+
+        student_id = self.path[len(prefix):].strip()
+        if not student_id.isdigit():
+            self._send_json(400, {"message": "Invalid student ID."})
+            return
+
+        # Remove the student from the live recognition dictionary immediately.
+        registered_students.pop(student_id, None)
+        present_students.discard(student_id)
+
+        removed_folders = 0
+        if os.path.isdir(STUDENTS_FOLDER):
+            for folder_name in os.listdir(STUDENTS_FOLDER):
+                if folder_name.startswith(f"{student_id}_"):
+                    folder_path = os.path.join(STUDENTS_FOLDER, folder_name)
+                    if os.path.isdir(folder_path):
+                        shutil.rmtree(folder_path)
+                        removed_folders += 1
+
+        self._send_json(200, {
+            "message": "Student face data removed.",
+            "studentId": int(student_id),
+            "foldersRemoved": removed_folders
+        })
+
+    def do_POST(self):
+        if self.path != "/register-face":
+            self.send_error(404, "Not Found")
+            return
+
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+            if content_length <= 0 or content_length > 25 * 1024 * 1024:
+                self._send_json(400, {"message": "Invalid registration request size."})
+                return
+
+            payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
+            result, status_code = register_student_face(payload)
+            self._send_json(status_code, result)
+
+        except (ValueError, json.JSONDecodeError):
+            self._send_json(400, {"message": "Invalid JSON or image data."})
+        except Exception as exception:
+            print(f"Face registration request failed: {exception}")
+            self._send_json(500, {"message": "Face registration failed due to an AI server error."})
+
+    def _send_json(self, status_code, payload):
+        response = json.dumps(payload).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(response)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(response)
 
     def log_message(self, format, *args):
         return
@@ -205,12 +374,32 @@ def send_attendance(student_id, session_id):
 
 
 def mark_present(student_id, student_name):
-    if not attendance_started:
+    # Refresh the active session at the exact moment a face is recognized.
+    # This prevents a timing race where the camera recognizes a face before
+    # the periodic session poll has updated attendance_started/current_session_id.
+    sync_active_session()
+
+    if not attendance_started or not current_session_id:
+        print(
+            f"Face recognized: {student_name} ({student_id}), "
+            "but the backend has no active attendance session."
+        )
+        return
+
+    if current_class_id is None or current_subject_id is None:
+        print(
+            f"Cannot mark {student_name} ({student_id}): "
+            "active session is missing class/subject information."
+        )
         return
 
     if student_id in present_students:
         return
 
+    print(
+        f"Recognized {student_name} ({student_id}); "
+        f"sending PRESENT for session {current_session_id}."
+    )
     succeeded = send_attendance(student_id, current_session_id)
     if not succeeded:
         # Do not cache a failed attempt; the next frame can retry.
@@ -295,6 +484,9 @@ recognizer = cv2.FaceRecognizerSF.create(
 # --------------------------------------------------
 # Load registered students
 # --------------------------------------------------
+
+# The data directory may not exist until the first student registers.
+os.makedirs(STUDENTS_FOLDER, exist_ok=True)
 
 for student_folder in os.listdir(STUDENTS_FOLDER):
 

@@ -35,3 +35,15 @@
   .teacher-dashboard-page section[style*="linear-gradient"] { flex-direction: column !important; align-items: flex-start !important; gap: 18px !important; padding: 22px !important; }
   .teacher-dashboard-page section[style*="ecfdf5"] { flex-direction: column !important; align-items: flex-start !important; }
 }
+
+/* Corporate light theme */
+.teacher-dashboard-page aside { background:#fff !important; color:#26354e !important; border-right:1px solid #e5eaf2 !important; box-shadow:6px 0 26px rgba(24,42,74,.045) !important; }
+.teacher-dashboard-page aside > div:first-child { border-bottom:1px solid #e8edf5 !important; }
+.teacher-dashboard-page aside nav > div { color:#607089 !important; border-radius:10px; }
+.teacher-dashboard-page aside nav > div:hover { background:#eef3fa !important; color:#20314c !important; }
+.teacher-dashboard-page aside nav > div[style*="background: rgb(37, 99, 235)"] { background:#244a76 !important; color:#fff !important; }
+.teacher-dashboard-page aside nav > div:last-child { color:#64748b !important; }
+.teacher-dashboard-page main { background:#f5f7fb !important; }
+.teacher-dashboard-page main section { border-color:#e5eaf2; }
+.teacher-dashboard-page main button { border-radius:9px; }
+@media(max-width:760px){.teacher-dashboard-page aside nav > div{color:#607089 !important;}}

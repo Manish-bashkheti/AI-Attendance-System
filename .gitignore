@@ -5,3 +5,12 @@ __pycache__/
 
 backend/src/main/resources/application.properties
 desktop.ini
+# AI runtime files
+ai-server/ai-server.log
+ai-server/camera_url.txt
+
+# Personal face registration data
+ai-server/data/students/*/
+ai-server/data/students/*/
+ai-server/ai-server.log
+ai-server/camera_url.txt
